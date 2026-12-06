@@ -8,6 +8,8 @@
 #include "F3D.h"
 #include "3DMath.h"
 #include "VI.h"
+#include "VI_FZ.h"
+#include "OpenGL.h"
 #include "ShaderCombiner.h"
 #include "FrameBuffer.h"
 #include "DepthBuffer.h"
@@ -16,6 +18,7 @@
 #include "Turbo3D.h"
 #include "Textures.h"
 #include "Config.h"
+#include "../../libretro/libretro_private.h"
 
 void RSP_LoadMatrix( float mtx[4][4], uint32_t address )
 {
@@ -39,7 +42,10 @@ void RSP_ProcessDList(void)
    int i, j;
    uint32_t uc_start, uc_dstart, uc_dsize;
 
+   /* FZ refreshes size AND scale before interpreting each display list.
+    * VI registers can change without the framebuffer origin changing. */
    VI_UpdateSize();
+   OGL_UpdateScale();
 
    __RSP.PC[0] = *(uint32_t*)&gfx_info.DMEM[0x0FF0];
    __RSP.PCi   = 0;
@@ -186,6 +192,11 @@ void RSP_Init(void)
 		romname[strlen(romname) - 1] = 0;
 
 	strncpy(__RSP.romname, romname, 21);
+   if (strcmp(romname, "Killer Instinct Gold") == 0 && log_cb)
+      log_cb(RETRO_LOG_INFO, "[GLN64-FZ-KI] mode=%u (VI=%u raw-omit=%u)\n",
+            gln64_ki_fz_mode(config.kiGoldFzMode, romname),
+            config.kiGoldFzMode & 1, (config.kiGoldFzMode >> 1) & 1);
+
 	setDepthClearColor();
 	config.generalEmulation.hacks = 0;
 	if (strstr(__RSP.romname, (const char *)"OgreBattle64") != NULL)

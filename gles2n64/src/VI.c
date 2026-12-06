@@ -3,6 +3,7 @@
 #include "Common.h"
 #include "gles2N64.h"
 #include "VI.h"
+#include "VI_FZ.h"
 #include "OpenGL.h"
 #include "N64.h"
 #include "gSP.h"
@@ -81,6 +82,14 @@ void VI_UpdateSize(void)
 		depthBufferList().init();
 #endif
 	}
+
+   if (gln64_ki_fz_mode(config.kiGoldFzMode, __RSP.romname) & 1)
+   {
+      gln64_fz_vi_size(*gfx_info.VI_WIDTH_REG, *gfx_info.VI_X_SCALE_REG,
+            *gfx_info.VI_Y_SCALE_REG, *gfx_info.VI_H_START_REG,
+            *gfx_info.VI_V_START_REG, &VI.width, &VI.height);
+      VI.real_height = VI.height;
+   }
 
 	VI.rwidth = VI.width != 0 ? 1.0f / VI.width : 0.0f;
 	VI.rheight = VI.height != 0 ? 1.0f / VI.height : 0.0f;

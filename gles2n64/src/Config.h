@@ -69,6 +69,9 @@ typedef struct
 		uint32_t validityCheckMethod; // 0: checksum; 1: fill RDRAM
 	} frameBufferEmulation;
 
+    /* KI Gold experiment: bit 0 = FZ VI size, bit 1 = omit raw RDP triangles. */
+    unsigned kiGoldFzMode;
+
     int     zHack;
 
     int     enableFog;
