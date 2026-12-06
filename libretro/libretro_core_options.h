@@ -54,6 +54,24 @@ static const struct retro_core_option_v2_definition m64p_rearmed_gln64_2xsai_opt
    "disabled"
 };
 
+static const struct retro_core_option_v2_definition m64p_rearmed_gln64_kigold_fz_option =
+{
+   CORE_NAME "-gln64-kigold-fz",
+   "gles2n64: KI Gold FZ compatibility (experimental)",
+   "KI Gold FZ compatibility (experimental)",
+   "Test FZ's VI size calculation and/or its omission of raw RDP triangles. Only affects Killer Instinct Gold in gles2n64. Raw triangle omission can remove scenery and other geometry; this is not a complete rendering fix. Restart content after changing.",
+   NULL,
+   "gles2n64",
+   {
+      { "disabled", "Disabled" },
+      { "vi", "FZ VI size only" },
+      { "raw", "Omit raw RDP triangles only" },
+      { "vi-and-raw", "FZ VI size + omit raw RDP triangles" },
+      { NULL, NULL },
+   },
+   "disabled"
+};
+
 static const struct retro_core_option_v2_definition m64p_rearmed_glide64_kigold_sky_option =
 {
    CORE_NAME "-glide64-kigold-skip-sky",
@@ -313,10 +331,10 @@ static void m64p_rearmed_prepare_plugin_options(void)
 
    base_count = m64p_rearmed_count_base_options();
 
-   /* Two synthetic renderer options, plus the terminator. */
+   /* Three synthetic renderer options, plus the terminator. */
    m64p_rearmed_option_defs =
          (struct retro_core_option_v2_definition *)calloc(
-               base_count + 3, sizeof(struct retro_core_option_v2_definition));
+               base_count + 4, sizeof(struct retro_core_option_v2_definition));
 
    if (!m64p_rearmed_option_defs)
    {
@@ -359,6 +377,8 @@ static void m64p_rearmed_prepare_plugin_options(void)
          "glide64");
    m64p_rearmed_append_category_options(&write_index, "gles2n64");
    m64p_rearmed_append_copy(&write_index, &m64p_rearmed_gln64_2xsai_option,
+         "gles2n64");
+   m64p_rearmed_append_copy(&write_index, &m64p_rearmed_gln64_kigold_fz_option,
          "gles2n64");
    m64p_rearmed_append_category_options(&write_index, "gliden64");
    m64p_rearmed_append_category_options(&write_index, "angrylion");

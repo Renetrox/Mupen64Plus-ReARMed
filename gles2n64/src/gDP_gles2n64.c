@@ -20,6 +20,7 @@
 #include "DepthBuffer.h"
 #include "VI.h"
 #include "Config.h"
+#include "VI_FZ.h"
 #include "ShaderCombiner.h"
 
 #include "../../Graphics/RDP/gDP_state.h"
@@ -1300,6 +1301,11 @@ void gln64gDPLLETriangle(uint32_t _w1, uint32_t _w2, int _shade, int _texture, i
 
 static void gln64gDPTriangle(uint32_t _w1, uint32_t _w2, int shade, int texture, int zbuffer)
 {
+   /* FZ's raw triangle handlers are no-ops. This optional KI-only path
+    * suppresses drawing after RDP_Half1 has consumed the complete command,
+    * preserving parsing, state commands, textured rectangles and syncs. */
+   if (gln64_ki_fz_mode(config.kiGoldFzMode, __RSP.romname) & 2)
+      return;
 	gln64gDPLLETriangle(_w1, _w2, shade, texture, zbuffer, __RDP.cmd_data + __RDP.cmd_cur);
 }
 

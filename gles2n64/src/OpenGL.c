@@ -89,8 +89,17 @@ void OGL_UpdateScale(void)
 {
    if (VI.width == 0 || VI.height == 0)
       return;
-   OGL.scaleX = OGL_GetScreenWidth()  / (float)VI.width;
-   OGL.scaleY = OGL_GetScreenHeight() / (float)VI.height;
+   {
+      const float scaleX = OGL_GetScreenWidth() / (float)VI.width;
+      const float scaleY = OGL_GetScreenHeight() / (float)VI.height;
+      if (OGL.scaleX != scaleX || OGL.scaleY != scaleY)
+      {
+         OGL.scaleX = scaleX;
+         OGL.scaleY = scaleY;
+         gSP.changed |= CHANGED_VIEWPORT;
+         gDP.changed |= CHANGED_SCISSOR;
+      }
+   }
 }
 
 uint32_t OGL_GetScreenWidth(void)

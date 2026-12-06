@@ -21,6 +21,12 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev zlib1g-dev nasm
+      - name: Check KI Gold experimental options and VI sizing
+        run: |
+          cc -std=c99 -Wall -Wextra -Werror -fsanitize=undefined tests/gln64_fz_vi.c -o /tmp/gln64-fz-vi
+          /tmp/gln64-fz-vi
+          cc -std=c99 -DHAVE_OPENGL -DHAVE_GLN64 -DHAVE_GLIDE64 -Ilibretro -Ilibretro-common/include tests/glide64_kigold_options.c -o /tmp/kigold-options
+          /tmp/kigold-options
       - name: Build core
         run: |
           if [ "${{ matrix.render }}" = "gles" ]; then
@@ -29,3 +35,8 @@ jobs:
             make -j2
           fi
           test -s mupen64plus_rearmed_libretro.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rearmed-linux-x86_64-${{ matrix.render }}
+          path: mupen64plus_rearmed_libretro.so
+          if-no-files-found: error

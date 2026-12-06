@@ -101,6 +101,16 @@ void Config_gln64_ApplyCoreOptions(void)
 {
    struct retro_variable var;
 
+   config.kiGoldFzMode = 0;
+   var.key = "parallel-n64-gln64-kigold-fz";
+   var.value = NULL;
+   if (environ_cb && environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
+   {
+      if (!strcmp(var.value, "vi")) config.kiGoldFzMode = 1;
+      else if (!strcmp(var.value, "raw")) config.kiGoldFzMode = 2;
+      else if (!strcmp(var.value, "vi-and-raw")) config.kiGoldFzMode = 3;
+   }
+
    config.enableFog        = gln64_core_fog;
    config.enableAlphaTest  = gln64_core_alpha_test;
    config.forceBufferClear = gln64_core_screen_clear;
