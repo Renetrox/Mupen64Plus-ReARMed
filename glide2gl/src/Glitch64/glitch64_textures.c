@@ -23,6 +23,7 @@
 #include "glide.h"
 #include "glitchmain.h"
 #include "uthash.h"
+#include "texture_pack.h"
 
 #ifdef __APPLE__
 #define GL_LUMINANCE8 0x8040
@@ -293,13 +294,7 @@ static int grTexFormat2GLPackedFmt(GrTexInfo *info, int fmt, int * gltexfmt, int
             *glpackfmt = GL_UNSIGNED_BYTE;
             break;
          case GR_TEXFMT_ARGB_1555:
-            do
-            {
-               uint16_t texel = ((uint16_t*)info->data)[size_tex];
-
-               // Shift-rotate glide's ARGB_1555 to match gl's RGB5_A1
-               ((uint16_t*)info->data)[size_tex] = (texel << 1) | (texel >> 15);
-            }while(size_tex--);
+            glide64_pack_rgb5_a1(info->data, size_tex);
             factor = 2;
             *glpixfmt = GL_RGBA;
             *gltexfmt = GL_RGBA;

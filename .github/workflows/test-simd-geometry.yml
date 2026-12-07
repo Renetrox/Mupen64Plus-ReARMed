@@ -16,12 +16,16 @@ jobs:
       - uses: actions/checkout@v4
       - name: Strict scalar versus SIMD
         run: |
-          cc -O2 -fno-fast-math -ffp-contract=off -DSTRICT_GEOMETRY -Wall -Wextra -Werror tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry-strict
+          cc -O2 -fno-fast-math -ffp-contract=off -DSTRICT_GEOMETRY -Wall -Wextra -Werror -Ilibretro-common/include tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry-strict
           /tmp/geometry-strict
       - name: Release arithmetic tolerance
         run: |
-          cc -Ofast -Wall -Wextra -Werror tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry-release
+          cc -Ofast -Wall -Wextra -Werror -Ilibretro-common/include tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry-release
           /tmp/geometry-release
+      - name: Glide64 texture format equivalence
+        run: |
+          cc -Ofast -Wall -Wextra -Werror tests/glide64_texture_pack.c -o /tmp/texture-pack
+          /tmp/texture-pack
       - name: Build GLES core
         run: |
           sudo apt-get update

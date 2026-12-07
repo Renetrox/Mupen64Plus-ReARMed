@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 13521)
+Total output lines: 1861
+
 #include <stdint.h>
 #include <stdlib.h>
 #include <assert.h>
@@ -464,8 +467,10 @@ void gln64gSPDMAMatrix( uint32_t matrix, uint8_t index, uint8_t multiply )
 
    gSP.matrix.modelViewi = index;
 
-   if (multiply)
-      MultMatrix(gSP.matrix.modelView[0], mtx, gSP.matrix.modelView[gSP.matrix.modelViewi]);
+   if (multiply && index == 0)
+      MultMatrix2(gSP.matrix.modelView[0], mtx);
+   else if (multiply)
+      MultMatrix(gSP.matrix.modelView[0], mtx, gSP.matrix.modelView[index]);
    else
       CopyMatrix( gSP.matrix.modelView[gSP.matrix.modelViewi], mtx );
 
@@ -842,234 +847,7 @@ void gln64gSPDlistCount(uint32_t count, uint32_t v)
 void gln64gSPSetDMAOffsets( uint32_t mtxoffset, uint32_t vtxoffset )
 {
    gSP.DMAOffsets.mtx = mtxoffset;
-   gSP.DMAOffsets.vtx = vtxoffset;
-}
-
-void gln64gSPSetDMATexOffset(uint32_t _addr)
-{
-	gSP.DMAOffsets.tex_offset = RSP_SegmentToPhysical(_addr);
-	gSP.DMAOffsets.tex_shift = 0;
-	gSP.DMAOffsets.tex_count = 0;
-}
-
-void gln64gSPSetVertexColorBase( uint32_t base )
-{
-   gSP.vertexColorBase = RSP_SegmentToPhysical( base );
-}
-
-void gln64gSPSetVertexNormaleBase( uint32_t base )
-{
-	gSP.vertexNormalBase = RSP_SegmentToPhysical( base );
-}
-
-void gln64gSPDMATriangles( uint32_t tris, uint32_t n )
-{
-   unsigned int i;
-   int32_t v0, v1, v2;
-   struct SPVertex *pVtx;
-   DKRTriangle *triangles;
-   uint32_t address = RSP_SegmentToPhysical( tris );
-
-   if (address + sizeof( DKRTriangle ) * n > RDRAMSize)
-      return;
-
-   triangles = (DKRTriangle*)&gfx_info.RDRAM[address];
-
-   for (i = 0; i < n; i++)
-   {
-      int mode = 0;
-      if (!(triangles->flag & 0x40))
-      {
-         if (gSP.viewport.vscale[0] > 0)
-            mode |= G_CULL_BACK;
-         else
-            mode |= G_CULL_FRONT;
-      }
-
-      if ((gSP.geometryMode&G_CULL_BOTH) != mode)
-      {
-         gSP.geometryMode &= ~G_CULL_BOTH;
-         gSP.geometryMode |= mode;
-         gSP.changed |= CHANGED_GEOMETRYMODE;
-      }
-
-      v0 = triangles->v0;
-      v1 = triangles->v1;
-      v2 = triangles->v2;
-      OGL.triangles.vertices[v0].s = _FIXED2FLOAT( triangles->s0, 5 );
-      OGL.triangles.vertices[v0].t = _FIXED2FLOAT( triangles->t0, 5 );
-      OGL.triangles.vertices[v1].s = _FIXED2FLOAT( triangles->s1, 5 );
-      OGL.triangles.vertices[v1].t = _FIXED2FLOAT( triangles->t1, 5 );
-      OGL.triangles.vertices[v2].s = _FIXED2FLOAT( triangles->s2, 5 );
-      OGL.triangles.vertices[v2].t = _FIXED2FLOAT( triangles->t2, 5 );
-      triangles++;
-   }
-
-   OGL_DrawTriangles();
-}
-
-void gln64gSP1Quadrangle( int32_t v0, int32_t v1, int32_t v2, int32_t v3)
-{
-   gln64gSPTriangle( v0, v1, v2);
-   gln64gSPTriangle( v0, v2, v3);
-   gln64gSPFlushTriangles();
-}
-
-bool gln64gSPCullVertices( uint32_t v0, uint32_t vn )
-{
-   unsigned int i;
-   uint32_t clip = 0;
-	if (vn < v0)
-   {
-      // Aidyn Chronicles - The First Mage seems to pass parameters in reverse order.
-      const uint32_t v = v0;
-      v0 = vn;
-      vn = v;
-   }
-
-   for (i = v0 + 1; i <= vn; i++)
-   {
-      clip |= (~OGL.triangles.vertices[i].clip) & CLIP_ALL;
-      if (clip == CLIP_ALL)
-         return false;
-   }
-   return true;
-}
-
-static void _loadSpriteImage(const struct uSprite *_pSprite)
-{
-	gSP.bgImage.address = RSP_SegmentToPhysical( _pSprite->imagePtr );
-
-	gSP.bgImage.width = _pSprite->stride;
-	gSP.bgImage.height = _pSprite->imageY + _pSprite->imageH;
-	gSP.bgImage.format = _pSprite->imageFmt;
-	gSP.bgImage.size = _pSprite->imageSiz;
-	gSP.bgImage.palette = 0;
-	gDP.tiles[0].textureMode = TEXTUREMODE_BGIMAGE;
-	gSP.bgImage.imageX = _pSprite->imageX;
-	gSP.bgImage.imageY = _pSprite->imageY;
-	gSP.bgImage.scaleW = gSP.bgImage.scaleH = 1.0f;
-
-	if (config.frameBufferEmulation.enable != 0)
-	{
-		struct FrameBuffer *pBuffer = FrameBuffer_FindBuffer(gSP.bgImage.address);
-		if (pBuffer != NULL)
-      {
-			gDP.tiles[0].frameBuffer = pBuffer;
-			gDP.tiles[0].textureMode = TEXTUREMODE_FRAMEBUFFER_BG;
-			gDP.tiles[0].loadType = LOADTYPE_TILE;
-			gDP.changed |= CHANGED_TMEM;
-		}
-	}
-}
-
-void gln64gSPSprite2DBase( uint32_t _base )
-{
-	float z, w, scaleX, scaleY;
-	uint32_t flipX, flipY;
-   //assert(RSP.nextCmd == 0xBE);
-   const uint32_t address = RSP_SegmentToPhysical( _base );
-   struct uSprite *pSprite = (struct uSprite*)&gfx_info.RDRAM[address];
-
-   if (pSprite->tlutPtr != 0)
-   {
-      gln64gDPSetTextureImage( 0, 2, 1, pSprite->tlutPtr );
-      gln64gDPSetTile( 0, 2, 0, 256, 7, 0, 0, 0, 0, 0, 0, 0 );
-      gln64gDPLoadTLUT( 7, 0, 0, 1020, 0 );
-
-      if (pSprite->imageFmt != G_IM_FMT_RGBA)
-         gDP.otherMode.textureLUT = G_TT_RGBA16;
-      else
-         gDP.otherMode.textureLUT = G_TT_NONE;
-   } else
-      gDP.otherMode.textureLUT = G_TT_NONE;
-
-   _loadSpriteImage(pSprite);
-   gln64gSPTexture( 1.0f, 1.0f, 0, 0, true );
-   gDP.otherMode.texturePersp = 1;
-
-   z = (gDP.otherMode.depthSource == G_ZS_PRIM) ? gDP.primDepth.z : gSP.viewport.nearz;
-   w = 1.0f;
-
-   scaleX = 1.0f;
-   scaleY = 1.0f;
-   flipX = 0;
-   flipY = 0;
-
-   do
-   {
-	  float uls, ult, lrs, lrt;
-      float ulx, uly, lrx, lry;
-      float frameX, frameY, frameW, frameH;
-      int32_t v0 = 0, v1 = 1, v2 = 2, v3 = 3;
-      struct SPVertex *vtx0, *vtx1, *vtx2, *vtx3;
-      uint32_t w0 = *(uint32_t*)&gfx_info.RDRAM[__RSP.PC[__RSP.PCi]];
-      uint32_t w1 = *(uint32_t*)&gfx_info.RDRAM[__RSP.PC[__RSP.PCi] + 4];
-      __RSP.cmd = _SHIFTR( w0, 24, 8 );
-
-      __RSP.PC[__RSP.PCi] += 8;
-      __RSP.nextCmd = _SHIFTR( *(uint32_t*)&gfx_info.RDRAM[__RSP.PC[__RSP.PCi]], 24, 8 );
-
-      if (__RSP.cmd == 0xBE )
-      {
-         /* gSPSprite2DScaleFlip */
-         scaleX  = _FIXED2FLOAT( _SHIFTR(w1, 16, 16), 10 );
-         scaleY  = _FIXED2FLOAT( _SHIFTR(w1,  0, 16), 10 );
-         flipX = _SHIFTR(w0, 8, 8);
-         flipY = _SHIFTR(w0, 0, 8);
-         continue;
-      }
-
-      /* gSPSprite2DDraw */
-      frameX = _FIXED2FLOAT(((int16_t)_SHIFTR(w1, 16, 16)), 2);
-      frameY = _FIXED2FLOAT(((int16_t)_SHIFTR(w1,  0, 16)), 2);
-      frameW = pSprite->imageW / scaleX;
-      frameH = pSprite->imageH / scaleY;
-
-      if (flipX != 0)
-      {
-         ulx = frameX + frameW;
-         lrx = frameX;
-      }
-      else
-      {
-         ulx = frameX;
-         lrx = frameX + frameW;
-      }
-
-      if (flipY != 0)
-      {
-         uly = frameY + frameH;
-         lry = frameY;
-      }
-      else
-      {
-         uly = frameY;
-         lry = frameY + frameH;
-      }
-
-      uls = pSprite->imageX;
-      ult = pSprite->imageY;
-      lrs = uls + pSprite->imageW - 1;
-      lrt = ult + pSprite->imageH - 1;
-
-      /* Hack for WCW Nitro. TODO : activate it later.
-         if (WCW_NITRO) {
-         gSP.bgImage.height /= scaleY;
-         gSP.bgImage.imageY /= scaleY;
-         ult /= scaleY;
-         lrt /= scaleY;
-         gSP.bgImage.width *= scaleY;
-         }
-         */
-
-
-      vtx0 = (struct SPVertex*)&OGL.triangles.vertices[v0];
-      vtx0->x = ulx;
-      vtx0->y = uly;
-      vtx0->z = z;
-      vtx0->w = w;
-      vtx0->s = uls;
+   gSP.DMAOffsets.vtx = vtxoffset;…1521 tokens truncated…      vtx0->s = uls;
       vtx0->t = ult;
       vtx1 = (struct SPVertex*)&OGL.triangles.vertices[v1];
       vtx1->x = lrx;

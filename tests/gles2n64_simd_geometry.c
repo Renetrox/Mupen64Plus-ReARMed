@@ -3,8 +3,7 @@
 #include <math.h>
 #include <string.h>
 #include "../gles2n64/src/GeometrySIMD.h"
-
-void MultMatrix(float a[4][4], float b[4][4], float out[4][4]);
+#include "../gles2n64/src/3DMath.h"
 
 static uint32_t rng = 0xcafe1234u;
 static float sample(void)
@@ -26,6 +25,7 @@ static int close_value(float a, float b, float scale)
 int main(void)
 {
    unsigned n, i, j, k;
+   float in_place[4][4];
    float a[4][4], b[4][4], ref[4][4], opt[4][4], v[4], w[4], input[4];
    for (n=0; n<20000; ++n)
    {
@@ -53,6 +53,17 @@ int main(void)
       gln64_geometry_simd_enabled=1;
       MultMatrix(a,b,opt);
       gln64_geometry_transform_vertex(w,a);
+      for (int enabled = 0; enabled <= 1; enabled++)
+      {
+         memcpy(in_place, a, sizeof(in_place));
+         gln64_geometry_simd_enabled = enabled;
+         MultMatrix2(in_place, b);
+         if (memcmp(in_place, enabled ? opt : ref, sizeof(in_place)) != 0)
+         {
+            fprintf(stderr, "in-place matrix %u (SIMD %d) differs\n", n, enabled);
+            return 1;
+         }
+      }
       for(i=0;i<4;++i)
       {
          float scale=fabsf(a[3][i]);
