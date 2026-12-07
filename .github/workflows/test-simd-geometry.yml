@@ -1,0 +1,30 @@
+name: gles2n64 SIMD geometry equivalence
+on:
+  push:
+    branches: [test/simd-geometry]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  geometry:
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Strict scalar versus SIMD
+        run: |
+          cc -O2 -fno-fast-math -ffp-contract=off -DSTRICT_GEOMETRY -Wall -Wextra -Werror tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry-strict
+          /tmp/geometry-strict
+      - name: Release arithmetic tolerance
+        run: |
+          cc -Ofast -Wall -Wextra -Werror tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry-release
+          /tmp/geometry-release
+      - name: Build GLES core
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev zlib1g-dev nasm
+          make -j2 FORCE_GLES=1
+          test -s mupen64plus_rearmed_libretro.so

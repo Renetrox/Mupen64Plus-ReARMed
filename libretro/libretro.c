@@ -280,6 +280,9 @@ int gln64_core_fog          = 0;
 int gln64_core_alpha_test   = 1;
 int gln64_core_screen_clear = 0;
 int gln64_core_z_hack       = 0;
+#ifdef HAVE_GLN64
+extern int gln64_geometry_simd_enabled;
+#endif
 
 int parallel_n64_get_gles2n64_frameskip_mode(void)
 {
@@ -1781,6 +1784,16 @@ void update_variables(bool startup)
             SIDMADurationOverride = (int32_t)value;
       }
    }
+
+#ifdef HAVE_GLN64
+   /* Update at the same libretro boundary as other renderer options.
+    * Missing or unrecognized values always restore the scalar path. */
+   var.key = CORE_NAME "-gln64-simd-geometry";
+   var.value = NULL;
+   gln64_geometry_simd_enabled =
+      environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+      strcmp(var.value, "enabled") == 0;
+#endif
 
    /* FZ-aligned legacy glN64 controls. */
    var.key = CORE_NAME "-gln64-fog";

@@ -1,8 +1,18 @@
 #include <math.h>
 #include <string.h>
+#include "GeometrySIMD.h"
+
+int gln64_geometry_simd_enabled = 0;
 
 void MultMatrix( float m0[4][4], float m1[4][4], float dest[4][4])
 {
+#if defined(GLN64_GEOMETRY_SIMD)
+   if (gln64_geometry_simd_enabled)
+   {
+      gln64_geometry_matrix_simd(m0, m1, dest);
+      return;
+   }
+#endif
    dest[0][0] = m0[0][0]*m1[0][0] + m0[1][0]*m1[0][1] + m0[2][0]*m1[0][2] + m0[3][0]*m1[0][3];
    dest[1][0] = m0[0][0]*m1[1][0] + m0[1][0]*m1[1][1] + m0[2][0]*m1[1][2] + m0[3][0]*m1[1][3];
    dest[2][0] = m0[0][0]*m1[2][0] + m0[1][0]*m1[2][1] + m0[2][0]*m1[2][2] + m0[3][0]*m1[2][3];

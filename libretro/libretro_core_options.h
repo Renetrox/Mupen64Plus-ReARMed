@@ -54,6 +54,24 @@ static const struct retro_core_option_v2_definition m64p_rearmed_gln64_2xsai_opt
    "disabled"
 };
 
+#ifdef HAVE_GLN64
+static const struct retro_core_option_v2_definition m64p_rearmed_gln64_simd_geometry_option =
+{
+   CORE_NAME "-gln64-simd-geometry",
+   "gles2n64: Experimental SIMD Geometry",
+   "Experimental SIMD Geometry",
+   "Vectorize vertex transforms and matrix multiplication with AArch64 NEON or x86-64 SSE2. Scalar fallback on other architectures. Experimental: floating-point rounding may differ in optimized builds. Only affects gles2n64.",
+   NULL,
+   "gles2n64",
+   {
+      { "disabled", "Disabled" },
+      { "enabled", "Enabled" },
+      { NULL, NULL },
+   },
+   "disabled"
+};
+#endif
+
 static const struct retro_core_option_v2_definition m64p_rearmed_glide64_kigold_sky_option =
 {
    CORE_NAME "-glide64-kigold-skip-sky",
@@ -313,10 +331,10 @@ static void m64p_rearmed_prepare_plugin_options(void)
 
    base_count = m64p_rearmed_count_base_options();
 
-   /* Two synthetic renderer options, plus the terminator. */
+   /* Up to three synthetic renderer options, plus the terminator. */
    m64p_rearmed_option_defs =
          (struct retro_core_option_v2_definition *)calloc(
-               base_count + 3, sizeof(struct retro_core_option_v2_definition));
+               base_count + 4, sizeof(struct retro_core_option_v2_definition));
 
    if (!m64p_rearmed_option_defs)
    {
@@ -360,6 +378,10 @@ static void m64p_rearmed_prepare_plugin_options(void)
    m64p_rearmed_append_category_options(&write_index, "gles2n64");
    m64p_rearmed_append_copy(&write_index, &m64p_rearmed_gln64_2xsai_option,
          "gles2n64");
+#ifdef HAVE_GLN64
+   m64p_rearmed_append_copy(&write_index, &m64p_rearmed_gln64_simd_geometry_option,
+         "gles2n64");
+#endif
    m64p_rearmed_append_category_options(&write_index, "gliden64");
    m64p_rearmed_append_category_options(&write_index, "angrylion");
    m64p_rearmed_append_category_options(&write_index, "parallel");

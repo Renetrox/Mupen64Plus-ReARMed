@@ -13,6 +13,7 @@
 #include "gSP.h"
 #include "gDP.h"
 #include "3DMath.h"
+#include "GeometrySIMD.h"
 #include "OpenGL.h"
 #include <string.h>
 #include "convert.h"
@@ -124,18 +125,8 @@ void gln64gSP4Triangles(const int32_t v00, const int32_t v01, const int32_t v02,
 
 static void gln64gSPTransformVertex_default(float vtx[4], float mtx[4][4])
 {
-   float x, y, z, w;
-   x = vtx[0];
-   y = vtx[1];
-   z = vtx[2];
-   w = vtx[3];
-
-   vtx[0] = x * mtx[0][0] + y * mtx[1][0] + z * mtx[2][0] + mtx[3][0];
-   vtx[1] = x * mtx[0][1] + y * mtx[1][1] + z * mtx[2][1] + mtx[3][1];
-   vtx[2] = x * mtx[0][2] + y * mtx[1][2] + z * mtx[2][2] + mtx[3][2];
-   vtx[3] = x * mtx[0][3] + y * mtx[1][3] + z * mtx[2][3] + mtx[3][3];
+   gln64_geometry_transform_vertex(vtx, mtx);
 }
-
 static void gln64gSPLightVertex_default(void *data)
 {
    struct SPVertex * _vtx = (struct SPVertex*)data;
