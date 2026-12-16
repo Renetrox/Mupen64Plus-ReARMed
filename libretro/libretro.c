@@ -282,6 +282,7 @@ int gln64_core_screen_clear = 0;
 int gln64_core_z_hack       = 0;
 #ifdef HAVE_GLN64
 extern int gln64_geometry_simd_enabled;
+extern int gln64_texture_lookup_enabled;
 #endif
 
 int parallel_n64_get_gles2n64_frameskip_mode(void)
@@ -1791,6 +1792,11 @@ void update_variables(bool startup)
    var.key = CORE_NAME "-gln64-simd-geometry";
    var.value = NULL;
    gln64_geometry_simd_enabled =
+      environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
+      strcmp(var.value, "enabled") == 0;
+   var.key = CORE_NAME "-gln64-texture-lookup";
+   var.value = NULL;
+   gln64_texture_lookup_enabled =
       environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value &&
       strcmp(var.value, "enabled") == 0;
 #endif

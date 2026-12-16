@@ -70,6 +70,21 @@ static const struct retro_core_option_v2_definition m64p_rearmed_gln64_simd_geom
    },
    "disabled"
 };
+static const struct retro_core_option_v2_definition m64p_rearmed_gln64_texture_lookup_option =
+{
+   CORE_NAME "-gln64-texture-lookup",
+   "gles2n64: Experimental Texture Lookup",
+   "Experimental Texture Lookup",
+   "Accelerate texture cache searches with a small CRC-indexed hint table. Full texture comparison and the original cache fallback are retained. Bypasses hints with framebuffer emulation enabled. Only affects gles2n64.",
+   NULL,
+   "gles2n64",
+   {
+      { "disabled", "Disabled" },
+      { "enabled", "Enabled" },
+      { NULL, NULL },
+   },
+   "disabled"
+};
 #endif
 
 static const struct retro_core_option_v2_definition m64p_rearmed_glide64_kigold_sky_option =
@@ -331,10 +346,10 @@ static void m64p_rearmed_prepare_plugin_options(void)
 
    base_count = m64p_rearmed_count_base_options();
 
-   /* Up to three synthetic renderer options, plus the terminator. */
+   /* Up to four synthetic renderer options, plus the terminator. */
    m64p_rearmed_option_defs =
          (struct retro_core_option_v2_definition *)calloc(
-               base_count + 4, sizeof(struct retro_core_option_v2_definition));
+               base_count + 5, sizeof(struct retro_core_option_v2_definition));
 
    if (!m64p_rearmed_option_defs)
    {
@@ -380,6 +395,8 @@ static void m64p_rearmed_prepare_plugin_options(void)
          "gles2n64");
 #ifdef HAVE_GLN64
    m64p_rearmed_append_copy(&write_index, &m64p_rearmed_gln64_simd_geometry_option,
+         "gles2n64");
+   m64p_rearmed_append_copy(&write_index, &m64p_rearmed_gln64_texture_lookup_option,
          "gles2n64");
 #endif
    m64p_rearmed_append_category_options(&write_index, "gliden64");

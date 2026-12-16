@@ -19,6 +19,10 @@
 #include "../../Graphics/RDP/gDP_state.h"
 #include "../../Graphics/image_convert.h"
 #include "Hash.h"
+#include "TextureLookup.h"
+
+int gln64_texture_lookup_enabled = 0;
+static Gln64TextureLookup texture_lookup;
 
 #define FORMAT_NONE     0
 #define FORMAT_I8       1
@@ -386,6 +390,7 @@ void TextureCache_Init(void)
    uint8_t noise[64*64*2];
    uint32_t dummyTexture[16] = { 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 };
 
+   gln64_lookup_reset(&texture_lookup);
    isTexCacheInit = 1;
    cache.current[0] = NULL;
    cache.current[1] = NULL;
@@ -480,6 +485,9 @@ void TextureCache_RemoveBottom(void)
 {
    CachedTexture *newBottom = cache.bottom->higher;
 
+   gln64_lookup_reset(&texture_lookup);
+   if (cache.current[0] == cache.bottom) cache.current[0] = NULL;
+   if (cache.current[1] == cache.bottom) cache.current[1] = NULL;
    glDeleteTextures( 1, &cache.bottom->glName );
    cache.cachedBytes -= cache.bottom->textureBytes;
 
@@ -498,6 +506,9 @@ void TextureCache_RemoveBottom(void)
 
 void TextureCache_Remove( CachedTexture *texture )
 {
+   gln64_lookup_reset(&texture_lookup);
+   if (cache.current[0] == texture) cache.current[0] = NULL;
+   if (cache.current[1] == texture) cache.current[1] = NULL;
    if ((texture == cache.bottom) && (texture == cache.top))
    {
       cache.top = NULL;
@@ -541,7 +552,10 @@ CachedTexture *TextureCache_AddTop(void)
          TextureCache_Remove( cache.dummy->higher );
    }
 
-   newtop = (CachedTexture*)malloc( sizeof( CachedTexture ) );
+   /* Texture metadata is filled after insertion; no old hint is safe
+    * until the new object is fully initialized and activated. */
+   gln64_lookup_reset(&texture_lookup);
+   newtop = (CachedTexture*)calloc(1, sizeof(CachedTexture));
 
    glGenTextures( 1, &newtop->glName );
 
@@ -563,6 +577,14 @@ CachedTexture *TextureCache_AddTop(void)
 
 void TextureCache_MoveToTop( CachedTexture *newtop )
 {
+   /* External framebuffer moves may not have ordinary CRC metadata.
+    * Clear hints for those moves; ordinary textures become MRU for
+    * their CRC, including when the global top is already this object. */
+   if (newtop->frameBufferTexture)
+      gln64_lookup_reset(&texture_lookup);
+   else
+      gln64_lookup_touch(&texture_lookup, newtop);
+
    if (newtop == cache.top)
       return;
 
@@ -588,11 +610,15 @@ void TextureCache_Destroy(void)
    while (cache.bottom)
       TextureCache_RemoveBottom();
 
-   glDeleteTextures( 32, cache.glNoiseNames );
-   glDeleteTextures( 1, &cache.dummy->glName  );
-
+   /* The dummy belonged to the list and was already deleted. */
+   glDeleteTextures(32, cache.glNoiseNames);
+   memset(cache.glNoiseNames, 0, sizeof(cache.glNoiseNames));
+   cache.dummy = NULL;
+   cache.current[0] = cache.current[1] = NULL;
    cache.top = NULL;
    cache.bottom = NULL;
+   isTexCacheInit = 0;
+   gln64_lookup_reset(&texture_lookup);
 }
 
 struct TileSizes
@@ -1143,6 +1169,17 @@ void _updateBackground(void)
    if (_background_compare(cache.current[0], crc))
       return;
 
+   if (gln64_texture_lookup_enabled && !config.frameBufferEmulation.enable)
+   {
+      current = gln64_lookup_find(&texture_lookup, crc);
+      if (_background_compare(current, crc))
+      {
+         TextureCache_ActivateTexture(0, current);
+         cache.hits++;
+         return;
+      }
+   }
+
    current = (CachedTexture*)cache.top;
    while (current)
    {
@@ -1260,7 +1297,7 @@ void TextureCache_Update( uint32_t _t )
          return;
    }
 
-	if (gDP.otherMode.textureLOD == G_TL_LOD && gSP.texture.level == gSP.texture.tile && _t == 1)
+	if (gDP.otherMode.textureLOD == G_TL_LOD && gSP.texture.level == gSP.texture.tile && _t == 1 && cache.current[0])
    {
 		cache.current[1] = cache.current[0];
 		TextureCache_ActivateTexture(_t, cache.current[_t]);
@@ -1293,6 +1330,18 @@ void TextureCache_Update( uint32_t _t )
       _updateShiftScale(_t, cache.current[_t]);
       TextureCache_ActivateTexture(_t, cache.current[_t]);
       return;
+   }
+
+   if (gln64_texture_lookup_enabled && !config.frameBufferEmulation.enable)
+   {
+      current = gln64_lookup_find(&texture_lookup, crc);
+      if (_texture_compare(_t, current, crc, params.width, params.height, params.clampWidth, params.clampHeight))
+      {
+         _updateShiftScale(_t, current);
+         TextureCache_ActivateTexture(_t, current);
+         cache.hits++;
+         return;
+      }
    }
 
    current = cache.top;
