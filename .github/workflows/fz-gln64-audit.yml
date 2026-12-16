@@ -20,12 +20,16 @@ jobs:
             dynarec: aarch64
             gles: 1
     runs-on: ${{ matrix.runner }}
+    container:
+      image: debian:12
+    env:
+      DEBIAN_FRONTEND: noninteractive
     steps:
-      - uses: actions/checkout@v4
-      - name: Build dependencies
+      - name: Build dependencies on Debian 12
         run: |
-          sudo apt-get update
-          sudo apt-get install -y build-essential pkg-config libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev zlib1g-dev nasm
+          apt-get update
+          apt-get install -y build-essential git ca-certificates python3 file pkg-config libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev zlib1g-dev nasm
+      - uses: actions/checkout@v4
       - name: Compatibility and cache regression tests
         run: |
           sh tests/gles2n64_fz_compat.sh

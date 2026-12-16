@@ -59,7 +59,9 @@ matriz/vértice SSE2 y prueba de empaquetado de texturas Glide64.
 Compilación local OpenGL x86-64 mediante `make -j2 WITH_DYNAREC=`:
 sin errores de enlace; no se dispone de NASM ni hardware ARM64 local.
 El flujo CI de esta rama prueba y genera núcleos con dynarec x86-64 OpenGL
-y ARM64 GLES, este último con `-mcpu=cortex-a55`.
+y ARM64 GLES, este último con `-mcpu=cortex-a55`. La compilación CI usa
+contenedores Debian 12 para no exigir una glibc más nueva que la del PC
+y la Orange Pi del usuario; no requiere Docker en sus equipos.
 
 No hay validación gráfica con ROMs, ni resultados de FPS. Probar primero
 Killer Instinct Gold con el frameskip desactivado y registrar microcódigos;
