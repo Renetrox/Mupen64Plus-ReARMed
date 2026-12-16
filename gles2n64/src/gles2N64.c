@@ -232,10 +232,14 @@ void gln64ResizeVideoOutput(int Width, int Height)
 
 void gln64RomClosed (void)
 {
+    GBI_Destroy();
+    last_good_ucode = (uint32_t)-1;
 }
 
 int gln64RomOpen (void)
 {
+    /* Prevent fallback to the previous ROM's decoder. */
+    last_good_ucode = (uint32_t)-1;
     RSP_Init();
     OGL.frame_dl = 0;
     OGL.frame_prevdl = -1;

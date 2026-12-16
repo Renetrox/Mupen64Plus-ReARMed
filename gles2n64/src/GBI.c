@@ -31,6 +31,7 @@
 #include "Common.h"
 
 #include "Debug.h"
+#include "../../libretro/libretro_private.h"
 
 #define uc_crc gln64uc_crc
 
@@ -162,6 +163,10 @@ MicrocodeInfo *GBI_AddMicrocode(void)
 void GBI_Init(void)
 {
    uint32_t i;
+   /* RSP_Init is also called on a reset, not only at first ROM load. */
+   GBI_Destroy();
+   current_type = NONE;
+   last_good_ucode = (uint32_t)-1;
    GBI.top = NULL;
    GBI.bottom = NULL;
    GBI.current = NULL;
@@ -189,6 +194,8 @@ void GBI_Destroy(void)
 
       GBI.numMicrocodes--;
    }
+   GBI.current = NULL;
+   current_type = NONE;
 }
 
 static INLINE bool _isDigit(char _c)
@@ -202,16 +209,13 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
    char uc_data[2048];
    MicrocodeInfo *current;
 
-   for (i = 0; i < GBI.numMicrocodes; i++)
+   for (current = GBI.top; current; current = current->lower)
    {
-      current = GBI.top;
-
-      while (current)
+      if (current->address == uc_start && current->dataAddress == uc_dstart &&
+            current->dataSize == uc_dsize)
       {
-         if ((current->address == uc_start) && (current->dataAddress == uc_dstart) && (current->dataSize == uc_dsize))
-            return current;
-
-         current = current->lower;
+         current_type = current->type;
+         return current;
       }
    }
 
@@ -223,23 +227,41 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
    current->NoN = false;
    current->type = NONE;
 
-   // See if we can identify it by CRC
-   uc_crc = encoding_crc32(0xffffffff, &gfx_info.RDRAM[uc_start & 0x1FFFFFFF], 4096);
+   /* FZ CRC_Calculate(0xffffffff, ...) takes the raw initial CRC.
+    * encoding_crc32 complements its input and output, so seed zero
+    * reproduces the CRCs in the legacy microcode identification table. */
+   uc_crc = encoding_crc32(0, &gfx_info.RDRAM[uc_start & 0x1FFFFFFF], 4096);
    LOG(LOG_MINIMAL, "UCODE CRC=0x%x\n", uc_crc);
+   if (log_cb)
+      log_cb(RETRO_LOG_INFO, "[gles2n64] ucode CRC=0x%08x (RDRAM 0x%08x)\n",
+            (unsigned)uc_crc, (unsigned)uc_start);
 
    for (i = 0; i < sizeof( specialMicrocodes ) / sizeof( SpecialMicrocodeInfo ); i++)
    {
       if (uc_crc == specialMicrocodes[i].crc)
       {
          current->type = specialMicrocodes[i].type;
+         current->NoN = specialMicrocodes[i].NoN;
          current_type  = current->type;
+         if (log_cb)
+            log_cb(RETRO_LOG_INFO, "[gles2n64] CRC matched microcode type %u (%s)\n",
+                  (unsigned)current_type, specialMicrocodes[i].text);
          return current;
       }
    }
 
    // See if we can identify it by text
-   UnswapCopyWrap(gfx_info.RDRAM, uc_dstart & 0x1FFFFFFF, (uint8_t*)uc_data, 0, 0x7FF, 2048);
-   strcpy( uc_str, "Not Found" );
+   memset(uc_data, 0, sizeof(uc_data));
+   {
+      uint32_t start = uc_dstart & 0x1FFFFFFF;
+      uint32_t count = start < RDRAMSize ? RDRAMSize - start : 0;
+      if (count > sizeof(uc_data))
+         count = sizeof(uc_data);
+      for (i = 0; i < count; ++i)
+         uc_data[i] = gfx_info.RDRAM[(start + i) ^ 3];
+   }
+   memset(uc_str, 0, sizeof(uc_str));
+   strcpy(uc_str, "Not Found");
 
    for (i = 0; i < 2046; i++)
    {
@@ -276,19 +298,21 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
             else if (strncmp( &uc_str[14], "L3D", 3 ) == 0)
             {
 					uint32_t t = 22;
-					while (!_isDigit(uc_str[t]) && t++ < j);
-					if (uc_str[t] == '1')
+					while (t < j && !_isDigit(uc_str[t]))
+						++t;
+					if (t < j && uc_str[t] == '1')
 						type = L3DEX;
-					else if (uc_str[t] == '2')
+					else if (t < j && uc_str[t] == '2')
 						type = L3DEX2;
             }
             else if (strncmp( &uc_str[14], "S2D", 3 ) == 0)
             {
 					uint32_t t = 20;
-					while (!_isDigit(uc_str[t]) && t++ < j);
-					if (uc_str[t] == '1')
+					while (t < j && !_isDigit(uc_str[t]))
+						++t;
+					if (t < j && uc_str[t] == '1')
 						type = S2DEX;
-					else if (uc_str[t] == '2')
+					else if (t < j && uc_str[t] == '2')
 						type = S2DEX2;
             }
 				else if (strncmp(&uc_str[14], "ZSortp", 6) == 0) 
@@ -319,8 +343,33 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
       }
    }
 
+   /* A few downstream tables may have been collected with the old
+    * seed. Keep that compatibility path after canonical CRC and text. */
+   {
+      uint32_t legacy_crc = encoding_crc32(0xffffffff,
+            &gfx_info.RDRAM[uc_start & 0x1FFFFFFF], 4096);
+      for (i = 0; i < sizeof(specialMicrocodes) / sizeof(SpecialMicrocodeInfo); ++i)
+      {
+         if (legacy_crc == specialMicrocodes[i].crc)
+         {
+            current->type = specialMicrocodes[i].type;
+            current->NoN = specialMicrocodes[i].NoN;
+            current_type = current->type;
+            if (log_cb)
+               log_cb(RETRO_LOG_WARN, "[gles2n64] legacy CRC matched 0x%08x (type %u)\n",
+                     (unsigned)legacy_crc, (unsigned)current_type);
+            return current;
+         }
+      }
+   }
+
    // Let the user choose the microcode
    LOG(LOG_ERROR, "[gles2n64]: Warning - unknown ucode!!!\n");
+   if (log_cb)
+      log_cb(RETRO_LOG_WARN,
+            "[gles2n64] Unknown ucode (CRC=0x%08x, text=\"%s\"); falling back to %s\n",
+            (unsigned)uc_crc, uc_str,
+            (last_good_ucode != (uint32_t)-1) ? "last good ucode" : "F3D");
    if(last_good_ucode != (uint32_t)-1)
       current->type=last_good_ucode;
    else
