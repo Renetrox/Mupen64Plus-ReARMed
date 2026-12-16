@@ -867,20 +867,31 @@ void gln64gSPSetVertexNormaleBase( uint32_t base )
 void gln64gSPDMATriangles( uint32_t tris, uint32_t n )
 {
    unsigned int i;
-   int32_t v0, v1, v2;
-   struct SPVertex *pVtx;
-   DKRTriangle *triangles;
-   uint32_t address = RSP_SegmentToPhysical( tris );
+   uint32_t address = RSP_SegmentToPhysical(tris);
 
-   if (address + sizeof( DKRTriangle ) * n > RDRAMSize)
+   /* The size and vertex indices come from the emulated RSP. Avoid
+    * overflow and never index the vertex cache before checking them. */
+   if (address > RDRAMSize || n > (RDRAMSize - address) / sizeof(DKRTriangle))
       return;
 
-   triangles = (DKRTriangle*)&gfx_info.RDRAM[address];
+   /* An earlier display list may still have triangles referencing
+    * the vertices about to receive new texture coordinates. */
+   OGL_DrawTriangles();
 
    for (i = 0; i < n; i++)
    {
+      DKRTriangle triangle;
+      int32_t v0, v1, v2;
       int mode = 0;
-      if (!(triangles->flag & 0x40))
+
+      memcpy(&triangle, &gfx_info.RDRAM[address + i * sizeof(triangle)], sizeof(triangle));
+      v0 = triangle.v0;
+      v1 = triangle.v1;
+      v2 = triangle.v2;
+      if (v0 >= INDEXMAP_SIZE || v1 >= INDEXMAP_SIZE || v2 >= INDEXMAP_SIZE)
+         continue;
+
+      if (!(triangle.flag & 0x40))
       {
          if (gSP.viewport.vscale[0] > 0)
             mode |= G_CULL_BACK;
@@ -888,26 +899,25 @@ void gln64gSPDMATriangles( uint32_t tris, uint32_t n )
             mode |= G_CULL_FRONT;
       }
 
-      if ((gSP.geometryMode&G_CULL_BOTH) != mode)
+      if ((gSP.geometryMode & G_CULL_BOTH) != mode)
       {
          gSP.geometryMode &= ~G_CULL_BOTH;
          gSP.geometryMode |= mode;
          gSP.changed |= CHANGED_GEOMETRYMODE;
       }
 
-      v0 = triangles->v0;
-      v1 = triangles->v1;
-      v2 = triangles->v2;
-      OGL.triangles.vertices[v0].s = _FIXED2FLOAT( triangles->s0, 5 );
-      OGL.triangles.vertices[v0].t = _FIXED2FLOAT( triangles->t0, 5 );
-      OGL.triangles.vertices[v1].s = _FIXED2FLOAT( triangles->s1, 5 );
-      OGL.triangles.vertices[v1].t = _FIXED2FLOAT( triangles->t1, 5 );
-      OGL.triangles.vertices[v2].s = _FIXED2FLOAT( triangles->s2, 5 );
-      OGL.triangles.vertices[v2].t = _FIXED2FLOAT( triangles->t2, 5 );
-      triangles++;
-   }
+      OGL.triangles.vertices[v0].s = _FIXED2FLOAT(triangle.s0, 5);
+      OGL.triangles.vertices[v0].t = _FIXED2FLOAT(triangle.t0, 5);
+      OGL.triangles.vertices[v1].s = _FIXED2FLOAT(triangle.s1, 5);
+      OGL.triangles.vertices[v1].t = _FIXED2FLOAT(triangle.t1, 5);
+      OGL.triangles.vertices[v2].s = _FIXED2FLOAT(triangle.s2, 5);
+      OGL.triangles.vertices[v2].t = _FIXED2FLOAT(triangle.t2, 5);
+      gln64gSPTriangle(v0, v1, v2);
 
-   OGL_DrawTriangles();
+      /* FZ has vertex remapping, this renderer does not. Submit before
+       * another DMA triangle can overwrite shared vertices or culling. */
+      OGL_DrawTriangles();
+   }
 }
 
 void gln64gSP1Quadrangle( int32_t v0, int32_t v1, int32_t v2, int32_t v3)
