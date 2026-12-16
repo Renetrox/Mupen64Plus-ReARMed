@@ -1,0 +1,53 @@
+name: FZ gles2n64 audit
+on:
+  push:
+    branches: [test/fz-gln64-audit]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test-and-build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-latest
+            target: x86_64-opengl
+            dynarec: x86_64
+            gles: 0
+          - runner: ubuntu-24.04-arm
+            target: aarch64-gles-cortex-a55
+            dynarec: aarch64
+            gles: 1
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libgl1-mesa-dev libegl1-mesa-dev libgles2-mesa-dev zlib1g-dev nasm
+      - name: Compatibility and cache regression tests
+        run: |
+          sh tests/gles2n64_fz_compat.sh
+          sh tests/gles2n64_texture_lookup.sh
+          cc -O2 -fno-fast-math -ffp-contract=off -DSTRICT_GEOMETRY -Wall -Wextra -Werror -Ilibretro-common/include tests/gles2n64_simd_geometry.c gles2n64/src/3DMath.c -lm -o /tmp/geometry
+          /tmp/geometry
+          cc -Ofast -Wall -Wextra -Werror tests/glide64_texture_pack.c -o /tmp/texture-pack
+          /tmp/texture-pack
+      - name: Build libretro
+        run: |
+          if [ "${{ matrix.dynarec }}" = "aarch64" ]; then
+            make -j2 FORCE_GLES=1 WITH_DYNAREC=aarch64 CC="gcc -mcpu=cortex-a55" CXX="g++ -mcpu=cortex-a55"
+          else
+            make -j2 FORCE_GLES=0 WITH_DYNAREC=x86_64
+          fi
+          test -s mupen64plus_rearmed_libretro.so
+          file mupen64plus_rearmed_libretro.so
+          ldd -r mupen64plus_rearmed_libretro.so 2>&1 | tee /tmp/ldd.txt
+          ! grep -E 'undefined symbol|not found' /tmp/ldd.txt
+          python3 -c 'import ctypes; c=ctypes.CDLL("./mupen64plus_rearmed_libretro.so"); assert c.retro_api_version() == 1'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: rearmed-fz-${{ matrix.target }}
+          path: mupen64plus_rearmed_libretro.so
+          if-no-files-found: error
