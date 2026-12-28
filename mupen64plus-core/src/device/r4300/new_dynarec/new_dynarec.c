@@ -208,6 +208,13 @@ void recomp_dbg_block(int addr);
 #define NULLDS 3
 
 #define MAXBLOCK 4096
+/* Experimental compiler-only optimization. Set to 0 for a baseline build. */
+#ifndef REARMED_DENTO_REGMAP_OPT
+#define REARMED_DENTO_REGMAP_OPT 1
+#endif
+#if REARMED_DENTO_REGMAP_OPT
+#include "regmap_lookup.h"
+#endif
 #define MAX_OUTPUT_BLOCK_SIZE 262144
 #define CLOCK_DIVIDER g_dev.r4300.cp0.count_per_op
 
@@ -296,6 +303,9 @@ static uint64_t constmap[MAXBLOCK][HOST_REGS];
 static struct regstat regs[MAXBLOCK];
 static struct regstat branch_regs[MAXBLOCK];
 static signed char minimum_free_regs[MAXBLOCK];
+#if REARMED_DENTO_REGMAP_OPT
+static struct regmap_free_cache free_regs_cache;
+#endif
 static u_int needed_reg[MAXBLOCK];
 static uint64_t requires_32bit[MAXBLOCK];
 static u_int wont_dirty[MAXBLOCK];
@@ -366,6 +376,22 @@ static int count_free_regs(signed char regmap[])
     }
   }
   return count;
+}
+
+/* Only use the memo within a single Pass 5 scan; the maps are stable until
+ * that scan ends. The existing count_free_regs remains the baseline. */
+static inline int count_free_regs_scan(int branch, int j)
+{
+  signed char *map = branch ? branch_regs[j].regmap : regs[j].regmap;
+#if REARMED_DENTO_REGMAP_OPT
+  int count = regmap_free_cache_count(&free_regs_cache, branch, j, map);
+#ifdef REARMED_DENTO_REGMAP_VERIFY
+  assert(count == count_free_regs(map));
+#endif
+  return count;
+#else
+  return count_free_regs(map);
+#endif
 }
 
 static void dirty_reg(struct regstat *cur,signed char reg)
@@ -10860,9 +10886,23 @@ int new_recompile_block(int addr)
       {
         if(i<slen-2) {
           nr|=needed_reg[i+2];
+#if REARMED_DENTO_REGMAP_OPT
+          uint64_t entry_set[2];
+          regmap_presence(regs[i+2].regmap_entry, entry_set);
+#endif
           for(hr=0;hr<HOST_REGS;hr++)
           {
+#if REARMED_DENTO_REGMAP_OPT
+            if(regmap_pre[i+2][hr]>=0) {
+              int present = regmap_has(entry_set, regmap_pre[i+2][hr]);
+#ifdef REARMED_DENTO_REGMAP_VERIFY
+              assert(present == (get_reg(regs[i+2].regmap_entry, regmap_pre[i+2][hr])>=0));
+#endif
+              if(!present) nr&=~(1LL<<hr);
+            }
+#else
             if(regmap_pre[i+2][hr]>=0&&get_reg(regs[i+2].regmap_entry,regmap_pre[i+2][hr])<0) nr&=~(1LL<<hr);
+#endif
             //if((regmap_entry[i+2][hr])>=0) if(!((nr>>hr)&1)) DebugMessage(M64MSG_VERBOSE, "%x-bogus(%d=%d)",start+i*4,hr,regmap_entry[i+2][hr]);
           }
         }
@@ -10915,8 +10955,22 @@ int new_recompile_block(int addr)
     else // Non-branch
     {
       if(i<slen-1) {
+#if REARMED_DENTO_REGMAP_OPT
+        uint64_t entry_set[2];
+        regmap_presence(regs[i+1].regmap_entry, entry_set);
+#endif
         for(hr=0;hr<HOST_REGS;hr++) {
+#if REARMED_DENTO_REGMAP_OPT
+          if(regmap_pre[i+1][hr]>=0) {
+            int present = regmap_has(entry_set, regmap_pre[i+1][hr]);
+#ifdef REARMED_DENTO_REGMAP_VERIFY
+            assert(present == (get_reg(regs[i+1].regmap_entry, regmap_pre[i+1][hr])>=0));
+#endif
+            if(!present) nr&=~(1LL<<hr);
+          }
+#else
           if(regmap_pre[i+1][hr]>=0&&get_reg(regs[i+1].regmap_entry,regmap_pre[i+1][hr])<0) nr&=~(1LL<<hr);
+#endif
           if(regs[i].regmap[hr]!=regmap_pre[i+1][hr]) nr&=~(1LL<<hr);
           if(regs[i].regmap[hr]!=regmap_pre[i][hr]) nr&=~(1LL<<hr);
           if(regs[i].regmap[hr]<0) nr&=~(1LL<<hr);
@@ -11527,6 +11581,9 @@ int new_recompile_block(int addr)
       // Possible match
       if(itype[i]==LOAD||itype[i]==LOADLR||
          itype[i]==STORE||itype[i]==STORELR||itype[i]==C1LS) {
+#if REARMED_DENTO_REGMAP_OPT
+        regmap_free_cache_begin(&free_regs_cache);
+#endif
         for(hr=0;hr<HOST_REGS;hr++) {
           if(!IS_REG_EXCLUDED(hr)) {
             end[hr]=i-1;
@@ -11535,12 +11592,12 @@ int new_recompile_block(int addr)
               if(itype[j]==UJUMP||itype[j]==RJUMP||itype[j]==CJUMP||itype[j]==SJUMP||itype[j]==FJUMP) {
                 if(branch_regs[j].regmap[hr]>=0) break;
                 if(ooo[j]) {
-                  if(count_free_regs(regs[j].regmap)<=minimum_free_regs[j+1]) break;
+                  if(count_free_regs_scan(0,j)<=minimum_free_regs[j+1]) break;
                 }else{
-                  if(count_free_regs(branch_regs[j].regmap)<=minimum_free_regs[j+1]) break;
+                  if(count_free_regs_scan(1,j)<=minimum_free_regs[j+1]) break;
                 }
               }
-              else if(count_free_regs(regs[j].regmap)<=minimum_free_regs[j]) break;
+              else if(count_free_regs_scan(0,j)<=minimum_free_regs[j]) break;
               if(itype[j]==UJUMP||itype[j]==RJUMP||itype[j]==CJUMP||itype[j]==SJUMP||itype[j]==FJUMP) {
                 int t=(ba[j]-start)>>2;
                 if(t<j&&t>=earliest_available[hr]) {
