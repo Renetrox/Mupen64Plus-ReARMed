@@ -2675,11 +2675,17 @@ void *dynamic_linker(void * src, u_int vaddr)
   if(head!=NULL){
     void* src_rw=(void*)(((intptr_t)src-(intptr_t)base_addr_rx)+(intptr_t)base_addr);
 #if NEW_DYNAREC == NEW_DYNAREC_ARM64
-    //TODO: Avoid disabling link between blocks for conditional branches
     int *ptr=(int*)src_rw;
-    if((*ptr&0xfc000000)==0x14000000) { //b
+    if((*ptr&0xfc000000)==0x14000000
+#if REARMED_DENTO_ARM64_COND_LINK
+       || arm64_cond_is_site((uint32_t)*ptr)
+#endif
+      ) {
+      void *linked_stub;
       jit_write_enable();
-      add_link(vaddr, add_pointer(src_rw,head->addr));
+      linked_stub = add_pointer(src_rw,head->addr);
+      if (linked_stub != NULL)
+        add_link(vaddr, linked_stub);
       jit_write_disable();
     }
 #else
@@ -2737,11 +2743,17 @@ void *dynamic_linker_ds(void * src, u_int vaddr)
   if(head!=NULL){
     void* src_rw=(void*)(((intptr_t)src-(intptr_t)base_addr_rx)+(intptr_t)base_addr);
 #if NEW_DYNAREC == NEW_DYNAREC_ARM64
-    //TODO: Avoid disabling link between blocks for conditional branches
     int *ptr=(int*)src_rw;
-    if((*ptr&0xfc000000)==0x14000000) { //b
+    if((*ptr&0xfc000000)==0x14000000
+#if REARMED_DENTO_ARM64_COND_LINK
+       || arm64_cond_is_site((uint32_t)*ptr)
+#endif
+      ) {
+      void *linked_stub;
       jit_write_enable();
-      add_link(vaddr, add_pointer(src_rw,head->addr));
+      linked_stub = add_pointer(src_rw,head->addr);
+      if (linked_stub != NULL)
+        add_link(vaddr, linked_stub);
       jit_write_disable();
     }
 #else
@@ -12241,7 +12253,8 @@ int new_recompile_block(int addr)
       emit_extjump(link_addr[i][0],link_addr[i][1]);
 #ifndef DISABLE_BLOCK_LINKING
 #if NEW_DYNAREC==NEW_DYNAREC_ARM64
-      //TODO: Avoid disabling link between blocks for conditional branches
+      // Only prelink unconditional branches here. Conditional exits may
+      // be linked through their nearby stub on first execution.
       u_char *ptr=(u_char *)link_addr[i][0];
       if(addr&&((ptr[3]&0xfc)==0x14)) {
 #else

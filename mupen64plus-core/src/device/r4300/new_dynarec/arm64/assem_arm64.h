@@ -15,6 +15,15 @@
 #endif
 
 //#define DISABLE_BLOCK_LINKING 1
+/* Experimental Dento-style conditional exits; enabled only on desktop and
+ * embedded Linux ARM64 by default. Other OSes keep their existing behavior. */
+#ifndef REARMED_DENTO_ARM64_COND_LINK
+#if defined(__linux__) && !defined(__ANDROID__)
+#define REARMED_DENTO_ARM64_COND_LINK 1
+#else
+#define REARMED_DENTO_ARM64_COND_LINK 0
+#endif
+#endif
 #define NATIVE_64 1
 #define HOST_IMM8 1
 //#define HAVE_CMOV_IMM 1

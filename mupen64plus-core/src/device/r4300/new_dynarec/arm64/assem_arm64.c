@@ -343,8 +343,37 @@ static void add_literal(uintptr_t addr,uintptr_t val)
   literalcount++;
 }
 
+#if REARMED_DENTO_ARM64_COND_LINK
+#include "cond_link.h"
+
+/* The C linker is called while the executable alias is active; src and
+ * addr have already been converted to the writable alias by its caller.
+ * Preserve ReARMed's immediate I-cache flush for every patched word. */
+static void arm64_cond_flush_word(uint32_t *word)
+{
+  intptr_t rx = ((intptr_t)word-(intptr_t)base_addr)+(intptr_t)base_addr_rx;
+  cache_flush((char*)rx, (char*)(rx+4));
+}
+#endif
+
 static void *add_pointer(void *src, void* addr)
 {
+#if REARMED_DENTO_ARM64_COND_LINK
+  uint32_t *site = (uint32_t*)src;
+  if (arm64_cond_is_site(*site)) {
+    uintptr_t stub_addr = arm64_cond_site_target(*site, (uintptr_t)site);
+    uintptr_t cache_base = (uintptr_t)base_addr;
+    uint32_t *stub = (uint32_t*)stub_addr;
+    if (stub_addr < cache_base ||
+        stub_addr - cache_base > (UINT32_C(1) << TARGET_SIZE_2) -
+                                 ARM64_COND_STUB_WORDS * sizeof(uint32_t) ||
+        !arm64_cond_stub_matches(stub, (uintptr_t)site) ||
+        !arm64_cond_stub_link(stub, (uintptr_t)addr))
+      return NULL;
+    arm64_cond_flush_word(stub);
+    return stub;
+  }
+#endif
   int *ptr=(int*)src;
   assert((*ptr&0xFC000000)==0x14000000); //b
   int offset=((signed int)(*ptr<<6)>>6)<<2;
@@ -360,6 +389,13 @@ static void *add_pointer(void *src, void* addr)
 
 static void *kill_pointer(void *stub)
 {
+#if REARMED_DENTO_ARM64_COND_LINK
+  if (arm64_cond_is_stub((uint32_t*)stub)) {
+    if (arm64_cond_stub_unlink((uint32_t*)stub))
+      arm64_cond_flush_word((uint32_t*)stub);
+    return stub;
+  }
+#endif
   int *ptr=(int *)((intptr_t)stub+8);
   assert((*ptr&0x9f000000)==0x10000000); //adr
   int offset=(((signed int)(*ptr<<8)>>13)<<2)|((*ptr>>29)&0x3);
@@ -374,6 +410,10 @@ static void *kill_pointer(void *stub)
 
 static intptr_t get_pointer(void *stub)
 {
+#if REARMED_DENTO_ARM64_COND_LINK
+  if (arm64_cond_is_stub((const uint32_t*)stub))
+    return (intptr_t)arm64_cond_stub_target((const uint32_t*)stub);
+#endif
   int *ptr=(int *)((intptr_t)stub+8);
   assert((*ptr&0x9f000000)==0x10000000); //adr
   int offset=(((signed int)(*ptr<<8)>>13)<<2)|((*ptr>>29)&0x3);
@@ -3101,6 +3141,11 @@ static void emit_extjump2(intptr_t addr, int target, intptr_t linker)
 {
   u_char *ptr=(u_char *)addr;
   assert(((ptr[3]&0xfc)==0x14)||((ptr[3]&0xff)==0x54)); //b or b.cond
+#if REARMED_DENTO_ARM64_COND_LINK
+  /* Only conditional stubs gain the patch word. The B stub ABI is unchanged. */
+  if (arm64_cond_is_site(*(const uint32_t*)addr))
+    output_w32(ARM64_COND_STUB_NOP);
+#endif
 
   emit_movz_lsl16(((u_int)target>>16)&0xffff,1);
   emit_movk((u_int)target&0xffff,1);
